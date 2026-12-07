@@ -1,0 +1,157 @@
+// Food Recovery Database - ERD (14 tables, matches food_rescue on 11/30/2026)
+// INFT-6015 Database Design and Management, Fall 2026, Group 3
+
+Project food_rescue {
+  database_type: 'MySQL'
+}
+
+Table donor {
+  donor_id int [pk, increment]
+  donor_name varchar(100) [not null]
+  donor_type varchar(20) [not null, note: 'Grocery, Restaurant, Farm, Bakery, Wholesaler']
+  contact_name varchar(100) [not null]
+  phone varchar(20) [not null]
+  email varchar(255) [not null, unique]
+  street varchar(100) [not null]
+  city varchar(50) [not null]
+  state char(2) [not null]
+  zip_code varchar(10) [not null]
+}
+
+Table pickup {
+  pickup_id int [pk, increment]
+  donor_id int [not null]
+  volunteer_id int [not null]
+  pickup_date datetime [not null]
+  pickup_status varchar(20) [not null, note: 'Scheduled, Completed, Cancelled']
+}
+
+Table food_category {
+  category_id int [pk, increment]
+  category_name varchar(100) [not null, unique]
+  category_description varchar(255)
+}
+
+Table food_item {
+  food_id int [pk, increment]
+  pickup_id int [not null]
+  category_id int [not null]
+  food_name varchar(150) [not null]
+  quantity_received decimal(10,2) [not null, note: 'Greater than 0']
+  unit varchar(30) [not null, note: 'pounds, cases, individual items']
+  expiration_date date
+  distribution_status enum [not null, default: 'Withheld', note: 'Available, Withheld, Discarded']
+}
+
+Table volunteer {
+  volunteer_id int [pk, increment]
+  volunteer_first_name varchar(50) [not null]
+  volunteer_last_name varchar(50) [not null]
+  phone varchar(20)
+  email varchar(100) [unique]
+}
+
+Table safety_check {
+  check_id int [pk, increment]
+  food_id int [not null]
+  volunteer_id int [not null]
+  check_date datetime [not null, default: `CURRENT_TIMESTAMP`]
+  conditions varchar(50) [not null, note: 'Good, Damaged, Spoiled, Expired, Requires Further Inspection']
+  notes text
+}
+
+Table recipient_organization {
+  recipient_id int [pk, increment]
+  org_name varchar(100) [not null]
+  org_type varchar(30) [not null, note: 'Food Bank, Food Pantry, Soup Kitchen, Shelter, Community Kitchen, Other']
+  contact_name varchar(100) [not null]
+  phone varchar(20) [not null]
+  email varchar(255) [not null, unique]
+  street varchar(100) [not null]
+  city varchar(50) [not null]
+  state char(2) [not null]
+  zip_code varchar(10) [not null]
+}
+
+Table delivery {
+  delivery_id int [pk, increment]
+  scheduled_delivery_date date
+  actual_delivery_date datetime
+  delivery_status varchar(20) [not null, default: 'Pending', note: 'Pending, Scheduled, In Transit, Delivered, Cancelled']
+  delivery_notes text
+}
+
+Table donation {
+  donation_id int [pk, increment]
+  recipient_id int [not null]
+  delivery_id int [note: 'NULL until placed on a delivery (trip)']
+  donation_date datetime [not null, default: `CURRENT_TIMESTAMP`]
+  donation_status varchar(20) [not null, default: 'Pending', note: 'Pending, Scheduled, Delivered, Cancelled']
+}
+
+Table donation_detail {
+  donation_detail_id int [pk, increment]
+  donation_id int [not null]
+  food_id int [not null]
+  quantity decimal(10,2) [not null, note: 'Greater than 0']
+  indexes {
+    (donation_id, food_id) [unique, name: 'uq_donation_food']
+  }
+}
+
+Table delivery_assignment {
+  assignment_id int [pk, increment]
+  delivery_id int [not null]
+  volunteer_id int [not null]
+  assignment_role varchar(30) [not null, note: 'Driver, Helper']
+  indexes {
+    (delivery_id, volunteer_id) [unique, name: 'uq_delivery_assignment']
+  }
+}
+
+Table feedback {
+  feedback_id int [pk, increment]
+  recipient_id int [not null]
+  donation_id int [note: 'NULL for general feedback']
+  reviewer_role varchar(50)
+  rating tinyint [not null, note: '1 to 5']
+  comments text
+  feedback_date datetime [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table user_role {
+  user_id int [pk, increment]
+  full_name varchar(100) [not null]
+  email varchar(100) [not null, unique]
+  password varchar(255) [not null]
+  role enum [not null, note: 'Admin, Coordinator, Volunteer']
+  phone varchar(20)
+  status enum [note: 'Active, Inactive']
+  created_at timestamp
+}
+
+Table food_safety_decision {
+  decision_id int [pk, increment]
+  food_id int [not null]
+  decided_by int [not null, note: 'Must be an active Coordinator (checked in sp_resolve_food_safety)']
+  decision enum [not null, note: 'Release, Discard, Withhold']
+  decision_date datetime [not null]
+  notes text [not null]
+}
+
+Ref fk_pickup_donor: pickup.donor_id > donor.donor_id [delete: cascade]
+Ref fk_pickup_volunteer: pickup.volunteer_id > volunteer.volunteer_id
+Ref fk_food_item_pickup: food_item.pickup_id > pickup.pickup_id
+Ref fk_food_item_category: food_item.category_id > food_category.category_id
+Ref fk_safety_food: safety_check.food_id > food_item.food_id
+Ref fk_safety_volunteer: safety_check.volunteer_id > volunteer.volunteer_id
+Ref fk_detail_food: donation_detail.food_id > food_item.food_id
+Ref fk_detail_donation: donation_detail.donation_id > donation.donation_id [delete: cascade]
+Ref fk_donation_recipient: donation.recipient_id > recipient_organization.recipient_id
+Ref fk_donation_delivery: donation.delivery_id > delivery.delivery_id
+Ref fk_assignment_delivery: delivery_assignment.delivery_id > delivery.delivery_id
+Ref fk_assignment_volunteer: delivery_assignment.volunteer_id > volunteer.volunteer_id
+Ref fk_feedback_recipient: feedback.recipient_id > recipient_organization.recipient_id
+Ref fk_feedback_donation: feedback.donation_id > donation.donation_id
+Ref fk_decision_food: food_safety_decision.food_id > food_item.food_id
+Ref fk_decided_by: food_safety_decision.decided_by > user_role.user_id
